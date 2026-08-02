@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brain Quiz: Multiplayer & Math Edition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #121212; color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .quiz-card { background: #1e1e1e; border-radius: 16px; padding: 24px; width: 100%; max-width: 520px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); text-align: center; }
+    
+    /* Screen Views */
+    .screen { display: none; }
+    .active-screen { display: block; }
+
+    /* Menu Styling */
+    h1 { font-size: 24px; margin-bottom: 20px; color: #0288d1; }
+    .menu-group { margin-bottom: 20px; text-align: left; }
+    .menu-group label { display: block; font-size: 14px; color: #aaa; margin-bottom: 8px; font-weight: bold; }
+    .menu-select { width: 100%; background: #2a2a2a; color: white; border: 1px solid #444; padding: 12px; border-radius: 8px; font-size: 16px; outline: none; }
+    .btn-start { background: #2e7d32; color: white; border: none; border-radius: 12px; width: 100%; padding: 14px; font-size: 18px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+    .btn-start:hover { background: #388e3c; }
+
+    /* Gameplay Header */
+    .header { display: flex; justify-content: space-between; font-size: 14px; color: #aaa; margin-bottom: 12px; }
+    .top-controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .timer-bar { font-size: 16px; font-weight: bold; color: #ff9800; }
+    .timer-low { color: #f44336; animation: pulse 0.5s infinite alternate; }
+    @keyframes pulse { from { opacity: 1; } to { opacity: 0.5; } }
+    .music-btn { background: #333; color: #fff; border: 1px solid #555; padding: 6px 12px; border-radius: 20px; font-size: 12px; cursor: pointer; }
+    
+    .turn-indicator { font-size: 16px; font-weight: bold; padding: 6px 12px; border-radius: 8px; background: #333; display: inline-block; margin-bottom: 12px; }
+    .p1-turn { color: #4fc3f7; border: 1px solid #0288d1; }
+    .p2-turn { color: #ffb74d; border: 1px solid #f57c00; }
+
+    .question { font-size: 19px; font-weight: 600; line-height: 1.4; margin-bottom: 20px; min-height: 60px; display: flex; align-items: center; justify-content: center; }
+    .options-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 16px; }
+    @media(min-width: 400px) { .options-grid { grid-template-columns: 1fr 1fr; } }
+    .opt-btn { background: #2a2a2a; color: white; border: 2px solid #3d3d3d; padding: 14px; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s; text-align: left; }
+    .opt-btn:hover:not(:disabled) { background: #3d3d3d; border-color: #0288d1; }
+    .opt-btn:active:not(:disabled) { transform: scale(0.98); }
+    .opt-btn:disabled { cursor: not-allowed; opacity: 0.8; }
+    .opt-btn.correct-choice { background: #2e7d32 !important; border-color: #4caf50 !important; color: white; }
+    .opt-btn.wrong-choice { background: #c62828 !important; border-color: #f44336 !important; color: white; }
+    
+    .btn-action { background: #0288d1; color: white; border: none; border-radius: 12px; width: 100%; padding: 14px; font-size: 18px; font-weight: bold; margin-top: 12px; cursor: pointer; }
+    .feedback { font-size: 16px; font-weight: 600; height: 24px; margin-bottom: 12px; }
+    .correct-text { color: #4caf50; }
+    .incorrect-text { color: #f44336; }
+    .keyboard-hint { font-size: 12px; color: #666; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+<div class="quiz-card">
+
+  <!-- SETUP MENU SCREEN -->
+  <div id="menu-screen" class="screen active-screen">
+    <h1>🧠 Brain Quiz Arena</h1>
+    
+    <div class="menu-group">
+      <label for="category-select">Select Quiz Topic:</label>
+      <select id="category-select" class="menu-select">
+        <option value="math">📐 Mathematics (Algebra, Arithmetic, Geometry)</option>
+        <option value="geo">🌏 Nepal, USA & Japan Special</option>
+      </select>
+    </div>
+
+    <div class="menu-group">
+      <label for="mode-select">Select Game Mode:</label>
+      <select id="mode-select" class="menu-select">
+        <option value="single">👤 Single Player</option>
+        <option value="multi">👥 2-Player (Pass & Play Turn-based)</option>
+      </select>
+    </div>
+
+    <button class="btn-start" onclick="initGame()">Start Quiz</button>
+  </div>
+
+  <!-- GAMEPLAY SCREEN -->
+  <div id="game-screen" class="screen">
+    <div class="header">
+      <span id="progress">Question 1</span>
+      <span id="score-tracker">Score: 0</span>
+    </div>
+
+    <div class="top-controls">
+      <div class="timer-bar" id="timer-display">⏱️ 10s</div>
+      <button class="music-btn" id="music-btn" onclick="toggleMusic()">🎵 Music: OFF</button>
+    </div>
+
+    <div id="turn-banner" class="turn-indicator p1-turn" style="display: none;">Player 1's Turn</div>
+    
+    <div class="question" id="question-text">Loading question...</div>
+    <div class="feedback" id="feedback-text"></div>
+
+    <div class="options-grid" id="options-container">
+      <button class="opt-btn" onclick="checkAnswer(0)"><span id="opt0"></span></button>
+      <button class="opt-btn" onclick="checkAnswer(1)"><span id="opt1"></span></button>
+      <button class="opt-btn" onclick="checkAnswer(2)"><span id="opt2"></span></button>
+      <button class="opt-btn" onclick="checkAnswer(3)"><span id="opt3"></span></button>
+    </div>
+
+    <div class="keyboard-hint">Laptop keys: Press 1, 2, 3, 4 or A, B, C, D</div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div id="gameover-screen" class="screen">
+    <h1>🎉 Quiz Finished!</h1>
+    <div class="question" id="final-results">Calculated score...</div>
+    <button class="btn-action" onclick="showMenu()">Main Menu</button>
+  </div>
+
+</div>
+
+<script>
+// --- Audio Synthesizer (BGM & Sound FX) ---
+let audioCtx = null;
+let musicInterval = null;
+let isMusicOn = false;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playNote(freq, duration, type = 'sine', gainVal = 0.05) {
+  if (!audioCtx) return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch(e){}
+}
+
+function toggleMusic() {
+  initAudio();
+  isMusicOn = !isMusicOn;
+  const btn = document.getElementById("music-btn");
+  if (isMusicOn) {
+    btn.textContent = "🎵 Music: ON";
+    startBGM();
+  } else {
+    btn.textContent = "🎵 Music: OFF";
+    stopBGM();
+  }
+}
+
+// 8-bit Style Chiptune Background Song Sequence
+function startBGM() {
+  stopBGM();
+  const melody = [
+    261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23, 
+    440.00, 587.33, 440.00, 349.23, 261.63, 329.63, 392.00, 523.25
+  ];
+  let step = 0;
+  musicInterval = setInterval(() => {
+    if (isMusicOn) {
+      playNote(melody[step % melody.length], 0.2, 'square', 0.015);
+      step++;
+    }
+  }, 220);
+}
+
+function stopBGM() {
+  if (musicInterval) clearInterval(musicInterval);
+}
+
+function playSFX(type) {
+  initAudio();
+  if (type === 'correct') {
+    playNote(523.25, 0.1, 'sine', 0.08);
+    setTimeout(() => playNote(659.25, 0.1, 'sine', 0.08), 80);
+    setTimeout(() => playNote(783.99, 0.2, 'sine', 0.08), 160);
+  } else {
+    playNote(220, 0.15, 'sawtooth', 0.08);
+    setTimeout(() => playNote(164.81, 0.25, 'sawtooth', 0.08), 120);
+  }
+}
+
+// --- Question Databases ---
+const mathQuestions = [
+  ["What is 15 + 27?", ["32", "42", "41", "43"], 1],
+  ["What is 12 × 11?", ["121", "131", "132", "142"], 2],
+  ["Solve for x: 2x + 6 = 14", ["x = 3", "x = 4", "x = 5", "x = 6"], 1],
+  ["What is the square root of 144?", ["10", "11", "12", "14"], 2],
+  ["What is 15% of 200?", ["20", "25", "30", "35"], 2],
+  ["How many sides does a Heptagon have?", ["6", "7", "8", "9"], 1],
+  ["What is 7 cubed (7³)?", ["243", "343", "357", "49"], 1],
+  ["If a triangle has angles 60° and 50°, what is the third angle?", ["60°", "70°", "80°", "90°"], 1],
+  ["What is the value of Pi rounded to two decimal places?", ["3.12", "3.14", "3.16", "3.18"], 1],
+  ["What is 96 ÷ 8?", ["11", "12", "13", "14"], 1],
+  ["What is 2 to the power of 5 (2⁵)?", ["16", "24", "32", "64"], 2],
+  ["What is the perimeter of a square with side length 9 cm?", ["27 cm", "36 cm", "81 cm", "45 cm"], 1],
+  ["What is the smallest prime number?", ["0", "1", "2", "3"], 2],
+  ["What is 50 - (6 × 7)?", ["8", "12", "14", "16"], 0],
+  ["Solve: 3/4 + 1/2", ["1", "5/4", "3/8", "6/4"], 1]
+];
+
+const geoQuestions = [
+  // NEPAL
+  ["What is the official national animal of Nepal?", ["Rhinoceros", "Cow", "Snow Leopard", "Tiger"], 1],
+  ["Which King unified modern Nepal in 1768?", ["Prithvi Narayan Shah", "Mahendra Shah", "Tribhuvan Shah", "Birendra Shah"], 0],
+  ["What is the official height of Mount Everest recognized by Nepal?", ["8,848.86 m", "8,844.43 m", "8,850.00 m", "8,840.12 m"], 0],
+  ["What is unique about Nepal's national flag?", ["It is square", "It is non-quadrilateral", "It has a star", "It is black"], 1],
+  ["Which city in Nepal is known as the birthplace of Lord Buddha?", ["Kathmandu", "Pokhara", "Lumbini", "Janakpur"], 2],
+  ["What standard time offset does Nepal use relative to UTC?", ["UTC+5:30", "UTC+5:45", "UTC+6:00", "UTC+5:15"], 1],
+  // JAPAN
+  ["What is the highest mountain peak in Japan?", ["Mount Kita", "Mount Fuji", "Mount Tate", "Mount Yari"], 1],
+  ["Which city was Japan's imperial capital before Tokyo?", ["Osaka", "Kyoto", "Nara", "Yokohama"], 1],
+  ["What high-speed bullet train system operates in Japan?", ["TGV", "Shinkansen", "KTX", "Maglev"], 1],
+  ["What is the national flower of Japan?", ["Lotus", "Cherry Blossom (Sakura)", "Orchid", "Chrysanthemum"], 1],
+  ["Which island is the largest of Japan's main islands?", ["Hokkaido", "Honshu", "Kyushu", "Shikoku"], 1],
+  // USA
+  ["How many total states are in the United States?", ["48", "50", "52", "54"], 1],
+  ["Which US state is the largest in land area?", ["Texas", "California", "Alaska", "Montana"], 2],
+  ["Who was the first President of the United States?", ["Thomas Jefferson", "George Washington", "Abraham Lincoln", "John Adams"], 1],
+  ["Which national park in the USA was the first in the world (1872)?", ["Yosemite", "Yellowstone", "Grand Canyon", "Zion"], 1],
+  ["What ocean borders the West Coast of the USA?", ["Atlantic", "Pacific", "Indian", "Arctic"], 1]
+];
+
+// --- Game Logic Engine ---
+let questions = [];
+let currentIndex = 0;
+let p1Score = 0;
+let p2Score = 0;
+let isMultiplayer = false;
+let currentPlayer = 1; // 1 or 2
+let timeLeft = 10;
+let timerInterval = null;
+
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+}
+
+function showMenu() {
+  stopBGM();
+  document.getElementById("menu-screen").classList.add("active-screen");
+  document.getElementById("game-screen").classList.remove("active-screen");
+  document.getElementById("gameover-screen").classList.remove("active-screen");
+}
+
+function initGame() {
+  const cat = document.getElementById("category-select").value;
+  const mode = document.getElementById("mode-select").value;
+
+  questions = cat === "math" ? [...mathQuestions] : [...geoQuestions];
+  shuffle(questions);
+
+  isMultiplayer = (mode === "multi");
+  currentIndex = 0;
+  p1Score = 0;
+  p2Score = 0;
+  currentPlayer = 1;
+
+  document.getElementById("turn-banner").style.display = isMultiplayer ? "inline-block" : "none";
+  document.getElementById("menu-screen").classList.remove("active-screen");
+  document.getElementById("gameover-screen").classList.remove("active-screen");
+  document.getElementById("game-screen").classList.add("active-screen");
+
+  showQuestion();
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  timeLeft = 10;
+  updateTimerUI();
+
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimerUI();
+
+    if (timeLeft <= 0) {
+      clearInterval(timerInterval);
+      handleTimeout();
+    }
+  }, 1000);
+}
+
+function updateTimerUI() {
+  const timerDisplay = document.getElementById("timer-display");
+  timerDisplay.textContent = `⏱️ ${timeLeft}s`;
+  if (timeLeft <= 3) {
+    timerDisplay.classList.add("timer-low");
+  } else {
+    timerDisplay.classList.remove("timer-low");
+  }
+}
+
+function setButtonsDisabled(state) {
+  const btns = document.querySelectorAll(".opt-btn");
+  btns.forEach(btn => btn.disabled = state);
+}
+
+function resetOptionClasses() {
+  const btns = document.querySelectorAll(".opt-btn");
+  btns.forEach(btn => {
+    btn.classList.remove("correct-choice", "wrong-choice");
+  });
+}
+
+function showQuestion() {
+  setButtonsDisabled(false);
+  resetOptionClasses();
+  
+  const q = questions[currentIndex];
+  document.getElementById("question-text").textContent = q[0];
+  
+  for (let i = 0; i < 4; i++) {
+    document.getElementById(`opt${i}`).textContent = `${i + 1}. ${q[1][i]}`;
+  }
+
+  document.getElementById("progress").textContent = `Q ${currentIndex + 1} / ${questions.length}`;
+  
+  // Score display & Player Turn Banner
+  if (isMultiplayer) {
+    document.getElementById("score-tracker").textContent = `P1: ${p1Score} | P2: ${p2Score}`;
+    const banner = document.getElementById("turn-banner");
+    banner.textContent = `Player ${currentPlayer}'s Turn`;
+    banner.className = `turn-indicator ${currentPlayer === 1 ? 'p1-turn' : 'p2-turn'}`;
+  } else {
+    document.getElementById("score-tracker").textContent = `Score: ${p1Score}`;
+  }
+
+  document.getElementById("feedback-text").textContent = "";
+  startTimer();
+}
+
+function checkAnswer(selectedIndex) {
+  clearInterval(timerInterval);
+  setButtonsDisabled(true);
+
+  const q = questions[currentIndex];
+  const correctIndex = q[2];
+  const btns = document.querySelectorAll(".opt-btn");
+  const feedbackEl = document.getElementById("feedback-text");
+
+  if (selectedIndex === correctIndex) {
+    if (currentPlayer === 1) p1Score++;
+    else p2Score++;
+    
+    playSFX('correct');
+    btns[selectedIndex].classList.add("correct-choice");
+    feedbackEl.textContent = isMultiplayer ? `Player ${currentPlayer} Correct!` : "Correct!";
+    feedbackEl.className = "feedback correct-text";
+  } else {
+    playSFX('wrong');
+    if (selectedIndex >= 0) btns[selectedIndex].classList.add("wrong-choice");
+    btns[correctIndex].classList.add("correct-choice");
+    feedbackEl.textContent = isMultiplayer ? `Player ${currentPlayer} Incorrect!` : "Incorrect!";
+    feedbackEl.className = "feedback incorrect-text";
+  }
+
+  nextQuestionDelay();
+}
+
+function handleTimeout() {
+  checkAnswer(-1);
+}
+
+function nextQuestionDelay() {
+  setTimeout(() => {
+    currentIndex++;
+    if (isMultiplayer) {
+      currentPlayer = currentPlayer === 1 ? 2 : 1; // Swap turns
+    }
+    
+    if (currentIndex < questions.length) {
+      showQuestion();
+    } else {
+      endQuiz();
+    }
+  }, 1200);
+}
+
+function endQuiz() {
+  clearInterval(timerInterval);
+  stopBGM();
+  
+  document.getElementById("game-screen").classList.remove("active-screen");
+  document.getElementById("gameover-screen").classList.add("active-screen");
+  
+  const resultsEl = document.getElementById("final-results");
+  if (isMultiplayer) {
+    let winnerText = "";
+    if (p1Score > p2Score) winnerText = "🏆 Player 1 Wins!";
+    else if (p2Score > p1Score) winnerText = "🏆 Player 2 Wins!";
+    else winnerText = "🤝 It's a Tie!";
+    
+    resultsEl.innerHTML = `${winnerText}<br><br>Player 1: ${p1Score}<br>Player 2: ${p2Score}`;
+  } else {
+    resultsEl.textContent = `You scored ${p1Score} out of ${questions.length}!`;
+  }
+}
+
+// Laptop Keyboard Support (1-4 or A-D)
+window.addEventListener("keydown", (e) => {
+  const activeScreen = document.getElementById("game-screen").classList.contains("active-screen");
+  if (!activeScreen) return;
+
+  const keyMap = {
+    '1': 0, 'a': 0, 'A': 0,
+    '2': 1, 'b': 1, 'B': 1,
+    '3': 2, 'c': 2, 'C': 2,
+    '4': 3, 'd': 3, 'D': 3
+  };
+  if (keyMap[e.key] !== undefined && !document.querySelector(".opt-btn").disabled) {
+    checkAnswer(keyMap[e.key]);
+  }
+});
+</script>
+
+</body>
+</html>
